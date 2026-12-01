@@ -1395,10 +1395,19 @@ function matchRecon(){
       let loose=false;
       if(!cands.length){ const toks=(raw.match(/[a-z]{5,}/g)||[]);
         if(toks.length) JOBS.filter(j=>!j.shippedAt && toks.some(t=>normName(j.custName).includes(t))).forEach(j=>cands.push(j)); loose=cands.length>0; }
+      // รายงานเอเยนต์มักเขียน "รหัส-xx ระบุtttc ส่ง27/11/69" → ใช้วันนัดส่ง + ชื่อกระสอบช่วยคัด
+      const dm=/ส่ง\s*(?:วันที่)?\s*(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*\/\s*(\d{2,4}))?/.exec(raw); const dk=dm&&mkDate_(dm)?dayKey(mkDate_(dm)):'';
+      const rawN=raw.replace(/\s+/g,'');
+      const score=j=>{ let sc=0; const due=dueOf(j)||cntrOf(j); if(dk && due && dayKey(due)===dk) sc+=2;
+        const sk=String(j.sackName||'').toLowerCase().replace(/\s+/g,'').replace(/^(ระบุ|ส่ง)/,''); if(sk.length>=3 && qTerms(sk).some(t=>rawN.includes(t.replace(/\s+/g,'')))) sc+=1; return sc; };
+      cands.sort((a,b)=>score(b)-score(a) || String(a.docNo||a.id).localeCompare(String(b.docNo||b.id)));
       r.cands=cands.map(j=>j.id);
-      const free=loose?[]:cands.filter(j=>!used[j.id]);
-      let pick = free.length===1 ? free[0] : free.find(j=>(+j.packedSacks||0)===r.sacks && r.sacks>0);
-      if(pick && free.length>1 && free.filter(j=>(+j.packedSacks||0)===r.sacks).length>1) pick=null;
+      let free=loose?[]:cands.filter(j=>!used[j.id]);
+      const best=free.length?score(free[0]):0; if(best>0) free=free.filter(j=>score(j)===best);
+      const qty=j=>(+j.packedSacks||0)||(j.status==='pending'?estOf(j):0);
+      // ใบที่จำนวนกระสอบตรงกัน → จับคู่ใบแรก (ใบซ้ำของลูกค้าเดียวกัน ถือว่าแทนกันได้)
+      let pick = r.sacks>0 ? free.find(j=>qty(j)===r.sacks) : null;
+      if(!pick && free.length===1) pick=free[0];
       if(pick){ r.jobId=pick.id; r.how='name'; used[pick.id]=1; }
     });
   });
