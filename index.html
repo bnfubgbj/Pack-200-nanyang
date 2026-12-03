@@ -1435,8 +1435,9 @@ function drawRecon(){
     const rowsHtml=rp.rows.map((r,i)=>{
       if(r.how==='multi'){ const sel=String(r.jobId||'').split(',').filter(Boolean), js=(r.expC||[]).map(id=>JOBS.find(x=>x.id===id)).filter(Boolean);
         const sum=sel.reduce((t,id)=>{const j=JOBS.find(x=>x.id===id); return t+((+j.packedSacks||0)||estOf(j));},0);
-        const st= sel.length ? (sum===r.sacks?`<span class="tag t-ok">🚢 ส่งออก ${sel.length} ใบ รวม ${fmt(sum)} กส. ✓ ตรงกับรายงาน</span>`:`<span class="tag t-warn">⚠ เลือกไว้ ${sel.length} ใบ รวม ${fmt(sum)} กส. · รายงาน ${fmt(r.sacks)} กส.</span>`) : '<span class="tag t-warn">⚠ ติ๊กใบเบิกที่ขึ้นตู้ในเที่ยวนี้</span>';
-        const box=js.map(j=>`<label style="display:block;font-size:12.5px;white-space:nowrap"><input type="checkbox" ${sel.includes(j.id)?'checked':''} onchange="togMulti(${ri},${i},'${esc(j.id)}',this.checked)"> ${esc(j.docNo||j.id)} · ${fmt((+j.packedSacks||0)||estOf(j))} กส. · ${j.status==='pending'?'⏳ ยังไม่แพ็ค':'แพ็คแล้ว'}${roundKey(j)?' · รอบ '+rLabel(roundKey(j)):''}</label>`).join('');
+        const lbl = js.length && js.every(isExp) ? '🚢 ส่งออก' : '🔗 จับคู่';
+        const st= sel.length ? (sum===r.sacks?`<span class="tag t-ok">${lbl} ${sel.length} ใบ รวม ${fmt(sum)} กส. ✓ ตรงกับรายงาน</span>`:`<span class="tag t-warn">⚠ เลือกไว้ ${sel.length} ใบ รวม ${fmt(sum)} กส. · รายงาน ${fmt(r.sacks)} กส.</span>`) : '<span class="tag t-warn">⚠ ติ๊กใบที่ส่งไปในบรรทัดนี้ (เลือกได้หลายใบ)</span>';
+        const box=js.map(j=>`<label style="display:block;font-size:12.5px;white-space:nowrap"><input type="checkbox" ${sel.includes(j.id)?'checked':''} onchange="togMulti(${ri},${i},'${esc(j.id)}',this.checked)"> ${esc(j.docNo||j.id)} · ${esc(String(j.custName||'').slice(0,28))} · ${fmt((+j.packedSacks||0)||estOf(j))} กส.${dueOf(j)?' · ส่ง '+rLabel(dayKey(dueOf(j))):''} · ${j.status==='pending'?'⏳ ยังไม่แพ็ค':'แพ็คแล้ว'}${roundKey(j)?' · รอบ '+rLabel(roundKey(j)):''}</label>`).join('');
         return `<tr><td>${esc(r.no)}</td><td class="mono">${esc(r.docNo)}</td><td style="text-align:left">${esc(r.custName).slice(0,60)}</td><td style="text-align:left;white-space:pre-line">${esc(r.carrier)}</td><td class="q">${r.boxes||''}</td><td class="q">${r.sacks||''}</td><td style="text-align:left">${st}<div style="margin-top:4px;max-height:180px;overflow:auto">${box}</div></td></tr>`; }
       const j=r.jobId?JOBS.find(x=>x.id===r.jobId):null;
       let st='', sel='';
@@ -1448,6 +1449,7 @@ function drawRecon(){
            + (t.first!==r?' <span class="tag t-info">แยกส่งหลายขนส่ง</span>':'');
       } else if(r.cands && r.cands.length){ st='<span class="tag t-warn">⚠ เลือกงานที่ตรงกัน</span>'; }
       else st='<span class="tag t-grey">ไม่อยู่ในแอป · บันทึกในรายงานอย่างเดียว</span>';
+      st+=` <button class="lnk" onclick="pickMany(${ri},${i})" title="เลือกใบในแอปเอง ได้หลายใบ">🔗 เลือกเอง / หลายใบ</button>`;
       if((r.cands&&r.cands.length)||r.how==='name'){
         const opts=(r.cands||[]).map(id=>JOBS.find(x=>x.id===id)).filter(Boolean);
         sel=`<select onchange="RECON[${ri}].rows[${i}].jobId=this.value;RECON[${ri}].rows[${i}].how=this.value?'name':'';drawRecon()"><option value="">— ไม่จับคู่ —</option>${opts.map(o=>`<option value="${esc(o.id)}" ${o.id===r.jobId?'selected':''}>${esc(jobLabel(o))}</option>`).join('')}</select>`;
@@ -1463,6 +1465,15 @@ function drawRecon(){
   }).join('');
   recon.innerHTML=html+`<div class="savebar"><button class="btn btn-pack" id="reconOk" onclick="saveRecon()">✔ ยืนยันบันทึกรายงาน</button><button class="btn btn-ghost" onclick="RECON=[];recon.innerHTML=''">ยกเลิก</button></div>`;
 }
+/* จับคู่เอง: แสดงใบที่ยังไม่ส่งทั้งหมด (ลูกค้า/วันส่ง/จำนวนใกล้เคียงขึ้นก่อน) ติ๊กได้หลายใบ */
+function pickMany(ri,i){ const rp=RECON[ri], r=rp.rows[i]; const raw=String(r.custName||'').toLowerCase(), n=normName(r.custName);
+  const dm=/ส่ง\s*(?:วันที่)?\s*(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*\/\s*(\d{2,4}))?/.exec(raw); const dk=dm&&mkDate_(dm)?dayKey(mkDate_(dm)):rp.date;
+  const used=new Set(rp.rows.filter((x,k)=>k!==i).flatMap(x=>String(x.jobId||'').split(',')).filter(Boolean));
+  const sc=j=>{ let v=0; const nn=normName(j.custName); if((String(j.custCode||'').length>=3&&raw.includes(String(j.custCode).toLowerCase()))||(n&&nn&&(n.includes(nn)||nn.includes(n)))) v+=4;
+    const due=dueOf(j)||cntrOf(j); if(due&&dayKey(due)===dk) v+=2; const q=(+j.packedSacks||0)||estOf(j); if(r.sacks&&q===r.sacks) v+=2; if(j.status!=='pending') v+=1; return v; };
+  const list=JOBS.filter(j=>!j.shippedAt && !used.has(j.id) && !isCvOnly(j)).sort((a,b)=>sc(b)-sc(a)||String(a.docNo||a.id).localeCompare(String(b.docNo||b.id))).slice(0,40);
+  const keep=String(r.jobId||'').split(',').filter(Boolean);
+  r.expC=[...new Set([...keep,...list.map(j=>j.id)])]; r.how='multi'; r.jobId=keep.join(','); drawRecon(); }
 function togMulti(ri,i,id,on){ const r=RECON[ri].rows[i]; const a=String(r.jobId||'').split(',').filter(Boolean).filter(x=>x!==id); if(on) a.push(id); r.jobId=a.join(','); drawRecon(); }
 async function saveRecon(){
   const b=document.getElementById('reconOk'); b.disabled=true; b.textContent='กำลังบันทึก…';
