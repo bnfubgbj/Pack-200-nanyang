@@ -597,7 +597,7 @@ function demoApi(p){
     const sj={}; rows.forEach(r=>{if(r.jobId)sj[r.jobId]=1;});
     return {ok:true,rows,pending:jobs.filter(j=>!j.shippedAt&&!sj[j.id]&&(hit(j.docNo)||hit(j.id)||hit(j.custName))).map(j=>({id:j.id,docNo:j.docNo,custName:j.custName,status:j.status,packedAt:dayKey(j.packedAt),loadedAt:dayKey(j.loadedAt)}))}; }
   if(p.action==='importShipReport'){ let R=LS.get('pk_demo_rep',[]).filter(r=>!(r.date===p.date&&r.source===p.source)); R=R.concat(p.rows.map(r=>Object.assign({date:p.date,source:p.source},r))); LS.set('pk_demo_rep',R);
-    let up=0; const by={}; p.rows.filter(r=>r.jobId).forEach(r=>(by[r.jobId]=by[r.jobId]||[]).push(r));
+    let up=0; const by={}; p.rows.filter(r=>r.jobId).forEach(r=>String(r.jobId).split(',').forEach(id=>(by[id]=by[id]||[]).push(r)));
     Object.keys(by).forEach(id=>{ const j=f(id); if(!j) return; const rs=by[id]; Object.assign(j,{shippedAt:p.date,carrier:[...new Set(rs.map(r=>r.carrier))].join(' / '),shipDoc:[...new Set(rs.map(r=>r.docNo))].join(', '),priority:0});
       if(j.status!=='loaded') Object.assign(j,{status:'loaded',loadedBy:u,loadedAt:p.date+'T17:00:00'}); up++; });
     LS.set('pk_demo_jobs',jobs); return {ok:true,updated:up}; }
@@ -1408,6 +1408,18 @@ function matchRecon(){
       // ใบที่จำนวนกระสอบตรงกัน → จับคู่ใบแรก (ใบซ้ำของลูกค้าเดียวกัน ถือว่าแทนกันได้)
       let pick = r.sacks>0 ? free.find(j=>qty(j)===r.sacks) : null;
       if(!pick && free.length===1) pick=free[0];
+      // ส่งออก ตปท.: 1 บรรทัด (EX… 510 กส.) = หลายใบเบิก → เลือกใบที่แพ็คแล้วของรอบที่ถึงกำหนด ให้ยอดรวมตรงกับรายงาน
+      const expC=cands.filter(j=>isExp(j)); 
+      if(!pick && expC.length && expC.length===cands.length){
+        r.expC=expC.map(j=>j.id);
+        const pool=expC.filter(j=>!used[j.id] && j.status!=='pending' && (!roundKey(j) || roundKey(j)<=rp.date));
+        const sum=a=>a.reduce((t,j)=>t+qty(j),0);
+        let take=null;
+        if(r.sacks>0 && sum(pool)===r.sacks) take=pool;
+        else if(r.sacks>0){ const rk=[...new Set(pool.map(roundKey))]; for(const k of rk){ const g=pool.filter(j=>roundKey(j)===k); if(sum(g)===r.sacks){ take=g; break; } } }
+        if(take&&take.length){ r.jobId=take.map(j=>j.id).join(','); r.how='multi'; take.forEach(j=>used[j.id]=1); return; }
+        r.how='multi'; r.jobId=''; return;
+      }
       if(pick){ r.jobId=pick.id; r.how='name'; used[pick.id]=1; }
     });
   });
@@ -1416,11 +1428,16 @@ function jobLabel(j){ return `${j.docNo||j.id} · ${j.custName}${j.trip?' · เ
 function drawRecon(){
   const html=RECON.map((rp,ri)=>{
     const ok=rp.rows.filter(r=>r.jobId).length, out=rp.rows.length-ok;
-    const ids=new Set(rp.rows.map(r=>r.jobId).filter(Boolean));
+    const ids=new Set(rp.rows.flatMap(r=>String(r.jobId||'').split(',')).filter(Boolean));
     // งานที่จัดรถแล้วแต่ไม่อยู่ในรายงานนี้
     const missing=JOBS.filter(j=>j.status==='loaded' && !j.shippedAt && (rp.source==='PDF'?j.source==='PDF':j.source==='EXCEL') && !ids.has(j.id) && dayKey(j.loadedAt)<=rp.date);
-    const tot={}; rp.rows.forEach(r=>{ if(r.jobId){ const t=tot[r.jobId]=tot[r.jobId]||{b:0,s:0,first:r}; t.b+=r.boxes||0; t.s+=r.sacks||0; } });
+    const tot={}; rp.rows.forEach(r=>{ if(r.jobId && r.how!=='multi'){ const t=tot[r.jobId]=tot[r.jobId]||{b:0,s:0,first:r}; t.b+=r.boxes||0; t.s+=r.sacks||0; } });
     const rowsHtml=rp.rows.map((r,i)=>{
+      if(r.how==='multi'){ const sel=String(r.jobId||'').split(',').filter(Boolean), js=(r.expC||[]).map(id=>JOBS.find(x=>x.id===id)).filter(Boolean);
+        const sum=sel.reduce((t,id)=>{const j=JOBS.find(x=>x.id===id); return t+((+j.packedSacks||0)||estOf(j));},0);
+        const st= sel.length ? (sum===r.sacks?`<span class="tag t-ok">🚢 ส่งออก ${sel.length} ใบ รวม ${fmt(sum)} กส. ✓ ตรงกับรายงาน</span>`:`<span class="tag t-warn">⚠ เลือกไว้ ${sel.length} ใบ รวม ${fmt(sum)} กส. · รายงาน ${fmt(r.sacks)} กส.</span>`) : '<span class="tag t-warn">⚠ ติ๊กใบเบิกที่ขึ้นตู้ในเที่ยวนี้</span>';
+        const box=js.map(j=>`<label style="display:block;font-size:12.5px;white-space:nowrap"><input type="checkbox" ${sel.includes(j.id)?'checked':''} onchange="togMulti(${ri},${i},'${esc(j.id)}',this.checked)"> ${esc(j.docNo||j.id)} · ${fmt((+j.packedSacks||0)||estOf(j))} กส. · ${j.status==='pending'?'⏳ ยังไม่แพ็ค':'แพ็คแล้ว'}${roundKey(j)?' · รอบ '+rLabel(roundKey(j)):''}</label>`).join('');
+        return `<tr><td>${esc(r.no)}</td><td class="mono">${esc(r.docNo)}</td><td style="text-align:left">${esc(r.custName).slice(0,60)}</td><td style="text-align:left;white-space:pre-line">${esc(r.carrier)}</td><td class="q">${r.boxes||''}</td><td class="q">${r.sacks||''}</td><td style="text-align:left">${st}<div style="margin-top:4px;max-height:180px;overflow:auto">${box}</div></td></tr>`; }
       const j=r.jobId?JOBS.find(x=>x.id===r.jobId):null;
       let st='', sel='';
       if(j){ const pkS=+j.packedSacks||0, pkB=+j.packedBoxes||0, t=tot[j.id];
@@ -1446,6 +1463,7 @@ function drawRecon(){
   }).join('');
   recon.innerHTML=html+`<div class="savebar"><button class="btn btn-pack" id="reconOk" onclick="saveRecon()">✔ ยืนยันบันทึกรายงาน</button><button class="btn btn-ghost" onclick="RECON=[];recon.innerHTML=''">ยกเลิก</button></div>`;
 }
+function togMulti(ri,i,id,on){ const r=RECON[ri].rows[i]; const a=String(r.jobId||'').split(',').filter(Boolean).filter(x=>x!==id); if(on) a.push(id); r.jobId=a.join(','); drawRecon(); }
 async function saveRecon(){
   const b=document.getElementById('reconOk'); b.disabled=true; b.textContent='กำลังบันทึก…';
   try{
