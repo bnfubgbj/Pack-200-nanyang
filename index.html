@@ -49,6 +49,7 @@ main{max-width:1200px;margin:auto;padding:14px 12px 80px}
 .pbar small{font-weight:400;color:var(--mute)}
 .qb.q-prog{background:#fff;border:1.5px solid #2f855a;color:#2f855a}
 .pgadd{display:flex;gap:8px;margin-top:8px}.pgadd button{flex:1;border:1px solid var(--line);background:#f4f7fb;border-radius:10px;padding:8px;font:inherit;font-weight:600;cursor:pointer}
+.impb{display:inline-block;font-size:11.5px;font-weight:600;background:#f1f5f9;color:#475569;border-radius:99px;padding:1px 8px}
 .newb{display:inline-block;font-size:11.5px;font-weight:700;background:#e0f2fe;color:#0369a1;border-radius:99px;padding:1px 8px}
 .srcbar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
 .sb{border:2px solid var(--line);background:#fff;border-radius:12px;padding:10px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;color:var(--navy)}
@@ -1089,7 +1090,7 @@ function jobCard(j, urgNo){
   if(canDel()) acts+=`<button class="btn btn-del" onclick="act('deleteJob','${id}','ลบงานนี้ออกจากระบบ?')">🗑 ลบงาน</button>`;
   const meta=[ j.createdAt?`นำเข้า ${tShort(j.createdAt)} โดย ${esc(j.createdBy)}`:'',
     j.packedAt?`แพ็คเสร็จ ${tShort(j.packedAt)} โดย ${esc(j.packedBy)}`:'', j.loadedAt?`จัดรถ ${tShort(j.loadedAt)} โดย ${esc(j.loadedBy)}`:'', j.shippedAt?`<b style="color:var(--green)">✅ ส่งแล้ว ${esc(dayLabel(String(j.shippedAt).slice(0,10)))}${j.carrier?' · 🚚 '+esc(j.carrier):''}${j.shipDoc?' · '+esc(j.shipDoc):''}</b>`:''].filter(Boolean).join(' · ');
-  const sub=[`<span class="mono">${esc(j.docNo||j.custCode||'-')}</span>`, j.sackName?`<span class="sack">🏷 ${esc(j.sackName)}</span>`:'', dueBadge(j), j.transport?`<span>🚚 ${esc(j.transport)}</span>`:'', j.docDate?`<span title="วันที่ในเอกสาร">🗓 ${esc(shortDocDate(j.docDate))}</span>`:'', j.note?`<span class="hasnote" title="${esc(j.note)}">📝</span>`:'', (j.createdAt&&dayKey(j.createdAt)===dayKey(new Date()))?`<span class="newb" title="นำเข้าระบบวันนี้">🆕 นำเข้า ${tShort(j.createdAt).slice(6)} ${esc(j.createdBy||'')}</span>`:''].filter(Boolean).join('');
+  const sub=[`<span class="mono">${esc(j.docNo||j.custCode||'-')}</span>`, j.sackName?`<span class="sack">🏷 ${esc(j.sackName)}</span>`:'', dueBadge(j), j.transport?`<span>🚚 ${esc(j.transport)}</span>`:'', j.docDate?`<span title="วันที่ในเอกสาร">🗓 ${esc(shortDocDate(j.docDate))}</span>`:'', j.note?`<span class="hasnote" title="${esc(j.note)}">📝</span>`:'', j.createdAt?(dayKey(j.createdAt)===dayKey(new Date())?`<span class="newb" title="นำเข้าระบบวันนี้">🆕 นำเข้า ${tShort(j.createdAt).slice(6)} ${esc(j.createdBy||'')}</span>`:`<span class="impb" title="นำเข้าระบบโดย">📥 ${esc(j.createdBy||'')} ${tShort(j.createdAt)}</span>`):''].filter(Boolean).join('');
   const right = cvOnly && j.status!=='loaded'
     ? `<div class="big" style="color:#7c4a1e">${fmt(cvPairsOf(j))}<small> คู่</small></div><div class="sm">👟 ผ้าใบ</div>`
     : j.status==='pending'
