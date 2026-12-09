@@ -189,7 +189,7 @@ main{max-width:1200px;margin:auto;padding:14px 12px 80px}
 .ogw .need{color:#b91c1c;font-weight:700}.ogw .ok{color:#15803d;font-weight:700}
 .sc-wait{background:#f1f5f9;color:#475569}.sc-pack{background:#e7f6ec;color:#1f7a3a}.sc-load{background:#fff4d6;color:#a15c00;border:1px solid #f6c560}
 .qb{font:inherit;font-weight:600;font-size:13px;border:0;border-radius:9px;padding:8px 12px;cursor:pointer;white-space:nowrap}
-.q-pack{background:var(--green);color:#fff}.q-urg{background:#fff;color:var(--amber);border:1.5px solid var(--amber)}.q-load{background:var(--navy2);color:#fff}
+.q-pack{background:var(--green);color:#fff}.q-urg{background:#fff;color:var(--amber);border:1.5px solid var(--amber)}.q-load{background:var(--navy2);color:#fff}.q-ship{background:#16a34a;color:#fff}.q-ship small{display:block;font-size:11px;font-weight:600;opacity:.9}
 .job.open{box-shadow:0 2px 10px #0001}
 .hasnote{cursor:help}
 @media(max-width:720px){.jh{flex-wrap:wrap}.qwrap{width:100%}.qb{width:100%;padding:10px}.chev{display:none}}
@@ -708,7 +708,7 @@ function render(){
   L.sort((a,b)=> rank(a)-rank(b) || (rank(a)===0? a.priority-b.priority:0) || String(a.trip||99).localeCompare(String(b.trip||99),undefined,{numeric:true}) || String(a.createdAt).localeCompare(String(b.createdAt)));
   const urgRank = {}; pend.filter(j=>j.priority>0).sort((a,b)=>a.priority-b.priority).forEach((j,i)=>urgRank[j.id]=i+1);
   // ---- group: ด่วน / เที่ยว / ส่งตรง / แพ็คเสร็จ / ขึ้นรถแล้ว ----
-  const gKey = j => waitCntr(j)?'y2|🚢 ส่งออก ตปท. — แพ็คเสร็จ รอขึ้นตู้' : j.status==='loaded'?(j.shippedAt?(isExp(j)?'z2|🚢 ส่งแล้ว (ขึ้นตู้ส่งออก)':'z2|✅ ส่งแล้ว (ยืนยันจากรายงาน)'):'z1|🚚 จัดรถแล้ว — รอยืนยันส่ง') : j.status==='packed'?'y|✅ แพ็คเสร็จ — รอขึ้นรถ'
+  const gKey = j => waitCntr(j)?'y2|🚢 ส่งออก ตปท. — แพ็คเสร็จ รอขึ้นตู้' : j.status==='loaded'?(j.shippedAt?(isExp(j)?'z2|🚢 ส่งแล้ว (ขึ้นตู้ส่งออก)':'z2|✅ ส่งแล้ว'):'z1|🚚 จัดรถแล้ว — รอยืนยันส่ง') : j.status==='packed'?'y|✅ แพ็คเสร็จ — รอขึ้นรถ'
     : isCvOnly(j)?'w|👟 ผ้าใบ — ไม่ต้องแพ็คกระสอบ (รอจัดรถ)' : j.priority>0?(j.source==='PDF'?'a2|⚡ งานด่วน ส่งตรง — แพ็คก่อน':'a1|⚡ งานด่วน เอเยนต์ — แพ็คก่อน') : j.trip?('b|'+String(j.trip).padStart(3,'0')+'|🚚 เอเยนต์ เที่ยว '+j.trip+' · สั่งของเข้าโกดัง') : 'x|📄 งานส่งตรง (PDF) · ลงวันที่ตามหัวบิล';
   const today=dayKey(new Date());
   const SHIPV = STATUS==='shipped';
@@ -722,7 +722,8 @@ function render(){
     return head + Object.keys(groups).sort().map(k=>{
       const g=groups[k], label=k.split('|').pop();
       const doz=g.reduce((s,j)=>s+(+j.totalDoz||0),0), sk=g.reduce((s,j)=>s+(+(j.status==='pending'?(isCvOnly(j)?0:estOf(j)):j.packedSacks)||0),0);
-      const bulk = canLoad() && (k.startsWith('y|')||k.startsWith('w|')) && g.length>1 ? `<button class="qb q-load bulk" onclick="loadAll('${g.map(j=>esc(j.id)).join(',')}')">🚚 จัดรถแล้วทั้งหมด ${g.length} งาน</button>` : '';
+      const bulk = canLoad() && (k.startsWith('y|')||k.startsWith('w|')) && g.length>1 ? `<button class="qb q-load bulk" onclick="loadAll('${g.map(j=>esc(j.id)).join(',')}')">🚚 จัดรถแล้วทั้งหมด ${g.length} งาน</button>`
+        : canLoad() && k.startsWith('z1|') && g.length>1 ? `<button class="qb q-ship bulk" onclick="shipAll('${g.map(j=>esc(j.id)).join(',')}')">✅ จัดส่งแล้วทั้งหมด ${g.length} งาน</button>` : '';
       const gsum = k.startsWith('w|') ? `${g.length} งาน · ${fmt(g.reduce((s,j)=>s+cvPairsOf(j),0))} คู่ผ้าใบ` : `${g.length} งาน · ${fmt(doz)} โหล · ${j0(g)?'≈':''}${fmt(sk)} กส.`;
       return `<div class="grp"><span>${esc(label)}</span><span class="gs">${gsum} ${bulk}</span></div>`+g.map(j=>jobCard(j,urgRank[j.id])).join('');
     }).join('');
@@ -1080,8 +1081,8 @@ function jobCard(j, urgNo){
     quick = canLoad() ? `<button class="qb q-load" onclick="event.stopPropagation();loadOne('${id}')">🚚 จัดรถแล้ว</button>` : stChip('✅ แพ็คเสร็จ','sc-pack');
     if(canPack()) acts+=`<button class="btn btn-ghost" onclick="act('undo','${id}','ยกเลิก “แพ็คเสร็จ” กลับเป็นรอแพ็ค?')">↩ ยกเลิกแพ็คเสร็จ</button>`;
   } else {
-    quick = j.shippedAt ? `<span class="stchip sc-ship" title="${esc(j.carrier||'')}">✅ ส่งแล้ว ${shipD(j.shippedAt)}${j.carrier?`<small>🚚 ${esc(String(j.carrier).split('\n')[0])}</small>`:''}</span>` : `<span class="stchip sc-load">🚚 จัดรถแล้ว · รอยืนยันส่ง${j.loadedAt?`<small style="font-size:12px;font-weight:600">จัดรถ ${tShort(j.loadedAt)}</small>`:''}</span>`;
-    if(canLoad()) acts+=`<button class="btn btn-ghost" onclick="act('undo','${id}','ยกเลิก “จัดรถแล้ว” กลับเป็นแพ็คเสร็จ?')">↩ ยกเลิกจัดรถ</button>`;
+    quick = j.shippedAt ? `<span class="stchip sc-ship" title="${esc(j.carrier||'')}">✅ ส่งแล้ว ${shipD(j.shippedAt)}${j.carrier?`<small>🚚 ${esc(String(j.carrier).split('\n')[0])}</small>`:''}</span>` : (canLoad() ? `<button class="qb q-ship" onclick="event.stopPropagation();shipOne('${id}')">✅ จัดส่งแล้ว${j.loadedAt?`<small>จัดรถ ${tShort(j.loadedAt)}</small>`:''}</button>` : `<span class="stchip sc-load">🚚 จัดรถแล้ว · รอยืนยันส่ง${j.loadedAt?`<small style="font-size:12px;font-weight:600">จัดรถ ${tShort(j.loadedAt)}</small>`:''}</span>`);
+    if(canLoad()) acts+= j.shippedAt ? `<button class="btn btn-ghost" onclick="act('undo','${id}','ยกเลิก “ส่งแล้ว” กลับเป็นแพ็คเสร็จ?')">↩ ยกเลิกส่งแล้ว</button>` : `<button class="btn btn-ghost" onclick="act('undo','${id}','ยกเลิก “จัดรถแล้ว” กลับเป็นแพ็คเสร็จ?')">↩ ยกเลิกจัดรถ</button>`;
   }
   if(canDate() && !j.shippedAt){
     if(isExp(j)) acts+=`<span class="rndset">🚢 รอบขึ้นตู้ <input type="date" id="rd_${id}" value="${roundKey(j)}"><button class="btn btn-ghost" onclick="setRound('${id}',document.getElementById('rd_${id}').value)">บันทึก</button>${j.cntrRound?`<button class="lnk" onclick="setRound('${id}','')">ใช้ตามใบยาว</button>`:''}</span>`;
@@ -1207,6 +1208,12 @@ function cntrDone(id){ const j=JOBS.find(x=>x.id===id); if(!j) return;
   if(!confirm(`ยืนยันว่า “${j.custName}” ${fmt(+j.packedSacks||0)} กส. ขึ้นตู้แล้ววันนี้?`)) return;
   const d=dayKey(new Date());
   quick(id, x=>Object.assign(x,{status:'loaded',loadedBy:USER?USER.name:'-',loadedAt:x.loadedAt||nowIso(),shippedAt:d,carrier:'ขึ้นตู้ส่งออก',priority:0}), {action:'setShipped',id,carrier:'ขึ้นตู้ส่งออก'}, '🚢 บันทึกขึ้นตู้แล้ว'); }
+function shipMut(j){ const d=dayKey(new Date()); return Object.assign(j,{status:'loaded',loadedBy:j.loadedBy||(USER?USER.name:'-'),loadedAt:j.loadedAt||nowIso(),shippedAt:d,carrier:j.carrier||'ยืนยันส่งในแอป',priority:0}); }
+function shipOne(id){ const j=JOBS.find(x=>x.id===id); if(!j) return;
+  if(!confirm(`ยืนยันว่า “${j.custName}” ${fmt(+j.packedSacks||0)} กส. จัดส่งออกไปแล้ววันนี้?`)) return;
+  quick(id, shipMut, {action:'setShipped',id,carrier:j.carrier||'ยืนยันส่งในแอป'}, '✅ บันทึกจัดส่งแล้ว'); }
+function shipAll(ids){ ids=ids.split(','); if(!confirm(`ยืนยันจัดส่งแล้วทั้ง ${ids.length} งาน?`)) return;
+  for(const id of ids){ const j=JOBS.find(x=>x.id===id); quick(id, shipMut, {action:'setShipped',id,carrier:(j&&j.carrier)||'ยืนยันส่งในแอป'}, `✅ จัดส่งแล้ว ${ids.length} งาน`); } }
 function loadOne(id){ quick(id, j=>Object.assign(j,{status:'loaded',loadedBy:USER?USER.name:'-',loadedAt:nowIso(),priority:0}), {action:'setLoaded',id,carrier:''}, '🚚 จัดรถแล้ว — รอยืนยันด้วยรายงานตอนเย็น'); }
 function loadAll(ids){ ids=ids.split(','); if(!confirm(`ยืนยันจัดรถแล้วทั้ง ${ids.length} งาน?`)) return;
   for(const id of ids) quick(id, j=>Object.assign(j,{status:'loaded',loadedBy:USER?USER.name:'-',loadedAt:nowIso(),priority:0}), {action:'setLoaded',id,carrier:''}, `🚚 จัดรถแล้ว ${ids.length} งาน`); }
