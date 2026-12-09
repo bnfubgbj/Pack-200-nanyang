@@ -552,7 +552,7 @@ const URGENT_DEFAULT = ['ต่อ','ชัย'];
 const ALERT_DEFAULT = ['ป้อง'];   // คนที่เปิดเสียงเตือนงานด่วนให้อัตโนมัติ (เปิด/ปิดเองได้ที่ปุ่ม 🔔)
 /* สิทธิ์ปุ่ม — คนอื่นเห็นเป็นสถานะเฉย ๆ */
 const PACKERS=['ป้อง','ต่อ'];          // กด ✅ แพ็คเสร็จ / 📈 คืบหน้า / ยกเลิกแพ็ค
-const LOADERS=['ชัย','ต่อ'];           // กด 🚚 จัดรถแล้ว / ยกเลิกจัดรถ
+const LOADERS=['ชัย','ต่อ','ป้อง'];           // กด 🚚 จัดรถแล้ว / ยกเลิกจัดรถ
 const DELETERS=['ต่อ','สุกี้','ฟ้า'];    // ลบงาน (คนนำเข้าไฟล์)
 const canPack=()=>!!USER&&PACKERS.includes(USER.name);
 const canLoad=()=>!!USER&&LOADERS.includes(USER.name);
